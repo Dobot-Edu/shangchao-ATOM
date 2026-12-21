@@ -1,69 +1,71 @@
-# DOBOT ATOM-W 轮式人形机器人商超分拣
+# DOBOT ATOM-W Retail Sorting
 
-# （YOLO 视觉模型）开发说明
+[中文](README.zh.md) | [English](README.md)
 
-版本：V1.0  
-日期：2026-07-30
+# YOLO Vision Development Guide
 
----
-
-## 1. 文档目标
-
-本文档用于指导在 DOBOT ATOM-W 轮式人形机器人上完成视觉抓取功能的开发与部署，重点说明以下内容：
-
-2. 项目中实际使用的主控制脚本与视觉检测脚本。
-3. 完成机器人点位调试、头部角度调节与抓取动作微调。
-4. 通过 YOLO 视觉模型完成目标检测与抓取流程联调。
+Version V1.0  
+Date 2026-07-30
 
 ---
 
-## 2. 项目概述
+## 1. Objectives
 
-本项目基于 DOBOT ATOM-W 轮式人形机器人平台，实现视觉抓取能力。控制端通过 DDS 通信与机器人控制接口交互，视觉端使用 YOLO 目标检测模型完成目标识别和定位，最终由机器人执行抓取动作。
+This guide covers vision-guided picking on the DOBOT ATOM-W wheeled humanoid.
 
-当前实际代码中，主控制脚本为：
+2. Identify the main control and detection scripts.
+3. Tune waypoints, head angles and grasp poses.
+4. Test YOLO detection and grasping together.
+
+---
+
+## 2. Overview
+
+The controller communicates with ATOM-W over DDS. YOLO identifies and locates objects for the robot to grasp.
+
+Main controller
 
 - `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py`
 
-其余关键脚本包括：
+Other key scripts
 
-- `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py`：上肢点动与点位记录工具
-- `yaoshibang/detectBottlelight.py`：YOLO 检测主程序
-- `yaoshibang/sn.py`：相机序列号检测脚本
+- `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py` for upper-body jogging and pose capture
+- `yaoshibang/detectBottlelight.py` for YOLO detection
+- `yaoshibang/sn.py` for camera serial number discovery
 
 ---
 
-## 3. 准备清单
+## 3. Requirements
 
-在开始部署前，请确认以下设备与软件已准备就绪：
+Prepare the following hardware and software.
 
-| 类别 | 内容 | 说明 |
+| Type | Item | Purpose |
 |---|---|---|
-| 硬件设备 | DOBOT ATOM-W 轮式人形机器人 | 包含机器人本体、控制器、相机及手臂执行系统 |
-| 软件工具 | DobotEX-APP | 用于机器人使能、遥控、关节参数查看 |
-| 软件工具 | Walle 建图软件 | 用于地图创建和点位管理 |
-| 硬件设备 | 货架以及置物台 | 取货点和放置点 |
+| Hardware | DOBOT ATOM-W wheeled humanoid | Robot, controller, camera and arms |
+| Software | DobotEX-APP | Enable, remote control and joint inspection |
+| Software | Walle | Mapping and waypoint management |
+| Hardware | Shelf and table | Pickup and drop-off stations |
 ---
 
-## 4. 运行环境配置
+## 4. Runtime setup
 
-### 4.1 登录机器人 PC2
+### 4.1 Connect to PC2
 
-通过远程桌面连接到机器人 PC2，使用已配置好的环境进行运行。
+Use Remote Desktop to access the configured environment on PC2.
 
-### 4.2 安装视觉与控制依赖
+### 4.2 Vision and control dependencies
 
-若运行环境尚未配置完成，请先安装以下依赖：
+Install any missing dependencies.
 
 ```bash
 conda activate Atom
 
-# 视觉相关
+# Vision
 pip install pyrealsense2
 pip install opencv-python
 pip install pupil-apriltags
 
-# 机器人控制相关
+# Robot control
 pip install ruckig
 conda install colorama
 conda install pinocchio -c conda-forge
@@ -71,110 +73,110 @@ pip install -i https://pypi.tuna.tsinghua.edu.cn/simple roboticstoolbox-python
 pip install meshcat
 ```
 
-其中 `ruckig`、`pinocchio`、`roboticstoolbox-python` 和 `meshcat` 是当前控制脚本中所依赖的核心库，缺少时可能会导致机器人模型加载或控制接口初始化失败。
+The controller requires `ruckig`, `pinocchio`, `roboticstoolbox-python` and `meshcat`. Missing libraries may prevent model loading or control initialization.
 
-### 4.3 安装 CycloneDDS
+### 4.3 Install CycloneDDS
 
-基于 PC2 进行上位机控制环境部署，实现 DDS 通讯在 PC2 上运行脚本发送话题消息控制机器人。
+Scripts on PC2 publish DDS topics to control the robot.
 
-步骤 1：安装依赖（若已使用安装包完成安装，可直接进行步骤 2）
+Step 1. Install prerequisites. Skip to step 2 if already installed.
 
 ```bash
 pip install cmake
 conda install -c conda-forge cyclonedds
 ```
 
-步骤 2：解压并安装软件包
+Step 2. Extract and install the package
 
-请将以下命令中的路径替换为当前项目目录下实际存在的 CycloneDDS 目录。
+Replace paths with the actual CycloneDDS directory in this project.
 
 ```bash
-# 1. 解压
+# 1. Extract
 unzip cyclonedds.zip
 cd cyclonedds
 
-# 2. 创建构建目录
+# 2. Create the build directory
 rm -rf build
 mkdir build
 cd build
 
-# 3. 配置 CMake
+# 3. Configure CMake
 cmake .. -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
 
-# 4. 编译
+# 4. Build
 make -j$(nproc)
 
-# 5. 安装
+# 5. Install
 sudo make install
 
-# 6. 设置环境变量
+# 6. Set environment variables
 export CYCLONEDDS_HOME=$CONDA_PREFIX
 export CMAKE_PREFIX_PATH=$CONDA_PREFIX:$CMAKE_PREFIX_PATH
 
-# 7. 安装 Python 绑定
+# 7. Install Python bindings
 pip install cyclonedds==0.10.5 --no-binary cyclonedds
 ```
 
-步骤 3：配置运行环境变量
+Step 3. Set runtime variables
 
 ```bash
 export CYCLONEDDS_URI=/home/dobotpc2/Documents/robot_dds-develop/cyclonedds.xml
 ```
 
-若实际路径不同，请将上述路径替换为当前项目中的 `cyclonedds.xml` 文件位置。完成后再运行控制脚本，确保 DDS 通信能够正常建立。
+Use the actual path to `cyclonedds.xml` before starting the controller so DDS can connect.
 
 ---
 
-## 5. 关键文件说明
+## 5. Key files
 
-| 文件路径 | 作用 |
+| Path | Purpose |
 |---|---|
-| `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` | 视觉抓取主控制脚本，负责机器人动作流程控制 |
-| `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py` | 上肢点动调试与点位坐标记录工具 |
-| `yaoshibang/detectBottlelight.py` | YOLO 目标检测主程序 |
-| `yaoshibang/sn.py` | 查看相机序列号 |
-| `yaoshibang/train.py` | 模型训练脚本 |
-| `yaoshibang/dataSet.py` | 数据集划分脚本 |
+| `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` | Vision-guided grasp sequence |
+| `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py` | Upper-body jogging and pose capture |
+| `yaoshibang/detectBottlelight.py` | YOLO object detection |
+| `yaoshibang/sn.py` | Camera serial numbers |
+| `yaoshibang/train.py` | Model training |
+| `yaoshibang/dataSet.py` | Dataset splitting |
 
 ---
 
-## 6. 运行步骤
+## 6. Operation
 
-### 6.1 机器人准备
+### 6.1 Prepare the robot
 
-1. 打开 DobotEX-APP，完成机器人上使能。
+1. Enable the robot in DobotEX-APP.
 
-2. 确保机器人无报警，且底盘、上肢与头部可以正常运动。
+2. Check for alarms and verify base, upper-body and head movement.
 
-3. 使用 Walle 建图软件创建地图并设置点位，配置放料点、取料点和待机点。
+3. Use Walle to map pickup, drop-off and standby points.
 
-   **操作步骤**：
+   **Mapping procedure**
 
-   （1）打开瓦力建图工具，进入地图实验室，点击新建地图。
+   1. Open Map Lab in Walle and create a map.
 
    ![](md_images/map_2.png)
 
-   （2）连接 AMR，确保建图工具与机器人底盘通信正常。
+   2. Connect the AMR and verify base communication.
 
    ![](md_images/map_1.png)
 
-   （3）点击 2D 在线初始 -> 开始扫图。
+   3. Select 2D online initialization and start scanning.
 
    ![](md_images/map_3.png)
 
-   （4）扫图结束后，点击完成扫图并保存。
+   4. Finish scanning and save.
 
    ![](md_images/map_4.png)
 
-   （5）在拓扑编辑中选择新建点位，分别为起始点、工作点和待机点。
+   5. Create start, work and standby points in the topology editor.
 
    ![](md_images/map_5.png)
 
-   （6）将取料点编号设置为 1001，放料点编号设置为 1003，待机点编号设置为1004。
+   6. Assign 1001 to pickup, 1003 to drop-off and 1004 to standby.
 
-### 6.2 修改点位编号
+### 6.2 Set waypoint IDs
 
-根据实际创建的地图点位编号，修改脚本 `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` 中的点位编号和角度参数，确保底盘导航到正确的目标位置。
+Match waypoint IDs and angles in `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` to the map so the base reaches each destination.
 
 ![](md_images/code_7.png)
 
@@ -184,55 +186,55 @@ export CYCLONEDDS_URI=/home/dobotpc2/Documents/robot_dds-develop/cyclonedds.xml
 
 ![](md_images/code_10.png)
 
-### 6.3 抓取姿态调整
+### 6.3 Tune grasp poses
 
-1. 运行 `yaoshibang/detectBottlelight.py`和`robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py`，使机器人执行动作流程。
+1. Run `yaoshibang/detectBottlelight.py` and `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` to execute the motion sequence.
 
-2. 若手臂高度与货架不匹配，可以调整升降高度或手臂抓取点高度。
+2. If the arm misses the shelf height, adjust the lift or the grasp height.
 
-   （1）升降高度通过遥控实现，记录DobotEX-APP中机器人关节值填入下方代码。
+   1. Adjust the lift remotely and copy the joint readings from DobotEX-APP into the code below.
 
    ![](md_images/code_3.png)
 
-   （2）手臂高度在如下代码处调整
+   2. Adjust arm height here.
 
    ![](md_images/code_4.png)
 
-3. 若抓取时位置不匹配，可以调整手臂x、y补偿值。
+3. Tune arm X and Y offsets for lateral misalignment.
 
    ![](md_images/code_5.png)
 
-### 6.4 放料姿态调整
+### 6.4 Tune placement
 
-1. 运行`yaoshibang/detectBottlelight.py`和`robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py`，使机器人执行动作流程，运行到放料动作阶段后停止程序。
+1. Run `yaoshibang/detectBottlelight.py` and `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` and stop at the placement stage.
 
-2. 运行 `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py`，打开上肢点动界面。
+2. Launch `robot_dds-develop_new/robot_dds-develop/py_viewer/atom/robot_control_new.py` for upper-body jogging.
 
    ![](md_images/code_2.png)
 
-3. 通过点动界面调整左右臂姿态，使末端能够稳定完成放料动作。
+3. Jog both arms until the end effectors can place objects reliably.
 
-4. 将调试后的左右臂关节角度值记录下来，填写到 `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` 中对应的位置。
+4. Record both sets of joint angles in `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py`.
 
    ![](md_images/code_1.png)
 
-### 6.5 启动商超分拣
+### 6.5 Start retail sorting
 
-1. 激活 Conda 环境：
+1. Activate Conda.
 
 ```bash
 conda activate Atom
 ```
 
-2. 运行视觉检测脚本：
+2. Run detection.
 
 ```bash
 python yaoshibang/detectBottlelight.py
 ```
 
-3. 启动抓取控制脚本：
+3. Start the grasp controller.
 
-   新建终端，运行如下指令
+   Run the following in a new terminal.
 
 ```bash
 python robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py
@@ -240,23 +242,23 @@ python robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_co
 
 ---
 
-## 7. 最小验收清单
+## 7. Acceptance checklist
 
-部署与联调完成后，建议逐项确认：
+Verify each item after integration.
 
-1. 机器人已成功上使能并无报警。
-2. 相机已正常连接，并能显示实时视频。
-3. YOLO 检测脚本能够稳定识别目标。
-4. `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` 可以正常启动并执行动作流程。
-5. 手臂关节参数已调整到可抓取状态。
-6. 目标检测与机器人抓取动作可以联调成功。
+1. Robot enabled without alarms.
+2. Camera connected with live video.
+3. YOLO detects targets reliably.
+4. `robot_dds-develop_new/robot_dds-develop/py_viewer/grap_control_new_tts_copy.py` starts and runs the motion sequence.
+5. Arm joint settings allow grasping.
+6. Integrated detection and grasping work together.
 
 ---
 
-## 8. 备注
+## 8. Notes
 
-1. `grap_control_new_tts_copy.py` 为调试版本，相比原版 `grap_control_new_tts.py` 删除了遥控切换任务逻辑，调试时无需手动进行遥控切换操作。
+1. `grap_control_new_tts_copy.py` is a debugging version of `grap_control_new_tts.py` with remote task switching removed. No manual task switch is needed during debugging.
 
-2. 代码中默认对全图进行目标识别，在抓取过程中可能会识别到机械手上的目标物体，导致多次识别到已抓取的物体，代码可能一直识别到某一边，现象上为抓取一边瓶子后不动。已将灯光巡检任务中框定检测区域的逻辑移植到本任务中，可框选检测区域，避免误识别。
+2. Full-frame detection may repeatedly detect a bottle already in the gripper. The robot can then stall after picking on one side. Use the region selection feature adapted from the light inspection task to exclude held objects.
 
    ![](md_images/code_6.png)
