@@ -2,6 +2,11 @@
 
 [中文](README.zh.md) | [English](README.md)
 
+![Model YOLO](https://img.shields.io/badge/Model-YOLO-1269C7?logo=ultralytics&logoColor=white)
+![Vision OpenCV](https://img.shields.io/badge/Vision-OpenCV-5066C7?logo=opencv&logoColor=white)
+![Camera RealSense](https://img.shields.io/badge/Camera-RealSense-0068B5?logo=intel&logoColor=white)
+![CycloneDDS 0.10.5](https://img.shields.io/badge/CycloneDDS-0.10.5-314669)
+
 # YOLO Vision Development Guide
 
 Version V1.0  
